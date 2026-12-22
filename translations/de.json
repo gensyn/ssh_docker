@@ -37,6 +37,7 @@
       }
     },
     "error": {
+      "ssh_command_error": "{error}",
       "password_or_key_file_required": "[E001] Es muss entweder ein Passwort oder eine Schlüsseldatei angegeben werden.",
       "cannot_connect": "[E002] Es kann keine Verbindung zum entfernten Host hergestellt werden.",
       "docker_command_failed": "[E003] Der Docker-Befehl ist fehlgeschlagen. Prüfen Sie, ob der Docker-Befehl korrekt ist, die ausführbare Datei auf dem entfernten Host existiert (verwenden Sie insbesondere mit `sudo` den absoluten Pfad) und der Benutzer sie ausführen darf.",
@@ -88,6 +89,7 @@
       }
     },
     "error": {
+      "ssh_command_error": "{error}",
       "password_or_key_file_required": "[E001] Es muss entweder ein Passwort oder eine Schlüsseldatei angegeben werden.",
       "cannot_connect": "[E002] Es kann keine Verbindung zum entfernten Host hergestellt werden.",
       "docker_command_failed": "[E003] Der Docker-Befehl ist fehlgeschlagen. Prüfen Sie, ob der Docker-Befehl korrekt ist, die ausführbare Datei auf dem entfernten Host existiert (verwenden Sie insbesondere mit `sudo` den absoluten Pfad) und der Benutzer sie ausführen darf.",

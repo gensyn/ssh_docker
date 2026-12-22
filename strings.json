@@ -37,6 +37,7 @@
       }
     },
     "error": {
+      "ssh_command_error": "{error}",
       "password_or_key_file_required": "[E001] Either password or key file must be provided.",
       "cannot_connect": "[E002] Cannot connect to the remote host.",
       "docker_command_failed": "[E003] The docker command failed. Check that the docker command is correct, that the executable exists on the remote host (use its absolute path, especially with `sudo`), and that the user has permission to run it.",
@@ -88,6 +89,7 @@
       }
     },
     "error": {
+      "ssh_command_error": "{error}",
       "password_or_key_file_required": "[E001] Either password or key file must be provided.",
       "cannot_connect": "[E002] Cannot connect to the remote host.",
       "docker_command_failed": "[E003] The docker command failed. Check that the docker command is correct, that the executable exists on the remote host (use its absolute path, especially with `sudo`), and that the user has permission to run it.",

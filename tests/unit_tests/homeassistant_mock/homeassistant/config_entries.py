@@ -35,9 +35,10 @@ class OptionsFlow:
         """Create a config entry."""
         return {"type": "create_entry", "data": data}
 
-    def async_show_form(self, step_id, data_schema=None, errors=None):
+    def async_show_form(self, step_id, data_schema=None, errors=None, description_placeholders=None):
         """Show a form."""
-        return {"type": "form", "step_id": step_id, "errors": errors or {}}
+        return {"type": "form", "step_id": step_id, "errors": errors or {},
+                "data_schema": data_schema, "description_placeholders": description_placeholders}
 
 
 class ConfigFlow:
@@ -66,9 +67,10 @@ class ConfigFlow:
             result["options"] = options
         return result
 
-    def async_show_form(self, step_id, data_schema=None, errors=None):
+    def async_show_form(self, step_id, data_schema=None, errors=None, description_placeholders=None):
         """Return a show form result."""
-        return {"type": "form", "step_id": step_id, "errors": errors or {}}
+        return {"type": "form", "step_id": step_id, "errors": errors or {},
+                "data_schema": data_schema, "description_placeholders": description_placeholders}
 
     def _async_current_entries(self):
         """Return current entries."""

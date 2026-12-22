@@ -14,6 +14,7 @@ sys.path.insert(0, absolute_plugin_path)
 from ssh_docker.options_flow import SshDockerOptionsFlow, validate_and_build_options  # noqa: E402
 from ssh_docker.const import DEFAULT_PORT, DEFAULT_PASSPHRASE  # noqa: E402
 from homeassistant.config_entries import ConfigEntry  # noqa: E402
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError  # noqa: E402
 
 
 class TestSshDockerOptionsFlow(unittest.IsolatedAsyncioTestCase):
@@ -74,7 +75,7 @@ class TestSshDockerOptionsFlow(unittest.IsolatedAsyncioTestCase):
 
         with unittest.mock.patch(
             "ssh_docker.options_flow.validate_and_build_options",
-            new=AsyncMock(return_value=(new_options, None)),
+            new=AsyncMock(return_value=(new_options, None, None)),
         ):
             result = await flow.async_step_init(user_input)
 
@@ -92,12 +93,73 @@ class TestSshDockerOptionsFlow(unittest.IsolatedAsyncioTestCase):
 
         with unittest.mock.patch(
             "ssh_docker.options_flow.validate_and_build_options",
-            new=AsyncMock(return_value=({}, "password_or_key_file_required")),
+            new=AsyncMock(return_value=({}, "password_or_key_file_required", None)),
         ):
             result = await flow.async_step_init(user_input)
 
         self.assertEqual(result["type"], "form")
         self.assertEqual(result["errors"]["base"], "password_or_key_file_required")
+
+    async def test_switch_authentication_without_restoring_cleared_fields(self):
+        """Cleared optional fields must not be reinserted by the form schema."""
+        cases = [
+            ({"password": "old"}, {"key_file": "/config/key", "passphrase": "new"},
+             "password", "key_file"),
+            ({"key_file": "/config/key", "passphrase": "old"}, {"password": "new"},
+             "key_file", "password"),
+        ]
+        for old, new, removed, retained in cases:
+            with self.subTest(removed=removed):
+                flow = self._make_flow({"host": "host", "username": "user", **old})
+                flow.hass.services.async_call = AsyncMock(return_value={"exit_status": 0})
+                form = await flow.async_step_init()
+                submitted = form["data_schema"]({"host": "host", "username": "user", **new})
+                result = await flow.async_step_init(submitted)
+                self.assertEqual(result["type"], "create_entry")
+                self.assertNotIn(removed, result["data"])
+                self.assertEqual(result["data"][retained], new[retained])
+                payload = flow.hass.services.async_call.call_args.args[2]
+                self.assertNotIn(removed, payload)
+                if removed == "key_file":
+                    self.assertEqual(result["data"]["passphrase"], "")
+                    self.assertNotIn("passphrase", payload)
+
+    async def test_ssh_error_message_shown_and_input_preserved(self):
+        flow = self._make_flow()
+        flow.hass.services.async_call = AsyncMock(
+            side_effect=ServiceValidationError("Could not find key file.", translation_key="key_file_not_found")
+        )
+        user_input = {"host": "new-host", "username": "user", "key_file": "/missing"}
+        result = await flow.async_step_init(user_input)
+        self.assertEqual(result["errors"]["base"], "ssh_command_error")
+        self.assertEqual(result["description_placeholders"], {"error": "Could not find key file."})
+        resubmitted = result["data_schema"]({"username": "user", "key_file": "/missing"})
+        self.assertEqual(resubmitted["host"], "new-host")
+
+    async def test_passphrase_uses_password_selector(self):
+        form = await self._make_flow().async_step_init()
+        self.assertEqual(form["data_schema"].schema["passphrase"].config["type"], "password")
+
+    async def test_both_credentials_are_not_silently_discarded(self):
+        flow = self._make_flow()
+        flow.hass.services.async_call = AsyncMock(side_effect=ServiceValidationError(
+            "Password and key file cannot both be provided.", translation_key="password_and_key_file"
+        ))
+        result = await flow.async_step_init({
+            "host": "host", "username": "user", "password": "pass", "key_file": "/config/key",
+        })
+        self.assertEqual(result["errors"]["base"], "ssh_command_error")
+        self.assertEqual(result["description_placeholders"]["error"],
+                         "Password and key file cannot both be provided.")
+        payload = flow.hass.services.async_call.call_args.args[2]
+        self.assertIn("password", payload)
+        self.assertIn("key_file", payload)
+
+    async def test_homeassistant_error_message_is_shown(self):
+        flow = self._make_flow()
+        flow.hass.services.async_call = AsyncMock(side_effect=HomeAssistantError("SSH service unavailable."))
+        result = await flow.async_step_init({"host": "host", "username": "user", "password": "pass"})
+        self.assertEqual(result["description_placeholders"], {"error": "SSH service unavailable."})
 
 
 class TestValidateAndBuildOptions(unittest.IsolatedAsyncioTestCase):
@@ -126,7 +188,7 @@ class TestValidateAndBuildOptions(unittest.IsolatedAsyncioTestCase):
         hass = self._make_hass()
         user_input = self._base_input()
 
-        options, error_key = await validate_and_build_options(hass, user_input)
+        options, error_key, _ = await validate_and_build_options(hass, user_input)
 
         self.assertIsNone(error_key)
         self.assertEqual(options["passphrase"], "")
@@ -140,7 +202,7 @@ class TestValidateAndBuildOptions(unittest.IsolatedAsyncioTestCase):
         user_input = self._base_input()
         user_input["passphrase"] = "secret"
 
-        options, error_key = await validate_and_build_options(hass, user_input)
+        options, error_key, _ = await validate_and_build_options(hass, user_input)
 
         self.assertIsNone(error_key)
         self.assertEqual(options["passphrase"], "secret")
