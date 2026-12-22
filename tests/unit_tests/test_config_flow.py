@@ -17,6 +17,7 @@ from ssh_docker.const import (  # noqa: E402
 )
 from homeassistant.config_entries import AbortFlowException  # noqa: E402
 from homeassistant.const import CONF_NAME, CONF_SOURCE  # noqa: E402
+from homeassistant.exceptions import ServiceValidationError  # noqa: E402
 
 
 class TestSshDockerConfigFlow(unittest.IsolatedAsyncioTestCase):
@@ -38,6 +39,7 @@ class TestSshDockerConfigFlow(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result["type"], "form")
         self.assertEqual(result["step_id"], "user")
+        self.assertEqual(result["data_schema"].schema["passphrase"].config["type"], "password")
 
     async def test_user_step_shows_form_on_error(self):
         """Test that the user step shows a form with errors on validation failure."""
@@ -51,7 +53,7 @@ class TestSshDockerConfigFlow(unittest.IsolatedAsyncioTestCase):
 
         with unittest.mock.patch(
             "ssh_docker.config_flow.validate_and_build_options",
-            new=AsyncMock(return_value=({}, "password_or_key_file_required")),
+            new=AsyncMock(return_value=({}, "password_or_key_file_required", None)),
         ):
             result = await flow.async_step_user(user_input)
 
@@ -71,7 +73,7 @@ class TestSshDockerConfigFlow(unittest.IsolatedAsyncioTestCase):
 
         with unittest.mock.patch(
             "ssh_docker.config_flow.validate_and_build_options",
-            new=AsyncMock(return_value=({"host": "192.168.1.100"}, None)),
+            new=AsyncMock(return_value=({"host": "192.168.1.100"}, None, None)),
         ), unittest.mock.patch(
             "ssh_docker.config_flow._check_service_exists",
             new=AsyncMock(return_value=None),
@@ -96,7 +98,7 @@ class TestSshDockerConfigFlow(unittest.IsolatedAsyncioTestCase):
 
         with unittest.mock.patch(
             "ssh_docker.config_flow.validate_and_build_options",
-            new=AsyncMock(return_value=({"host": "192.168.1.100"}, None)),
+            new=AsyncMock(return_value=({"host": "192.168.1.100"}, None, None)),
         ), unittest.mock.patch(
             "ssh_docker.config_flow._check_service_exists",
             new=AsyncMock(return_value="docker_service_not_found"),
@@ -118,7 +120,7 @@ class TestSshDockerConfigFlow(unittest.IsolatedAsyncioTestCase):
 
         with unittest.mock.patch(
             "ssh_docker.config_flow.validate_and_build_options",
-            new=AsyncMock(return_value=({}, "password_or_key_file_required")),
+            new=AsyncMock(return_value=({}, "password_or_key_file_required", None)),
         ):
             result = await flow.async_step_user(user_input)
 
@@ -138,12 +140,30 @@ class TestSshDockerConfigFlow(unittest.IsolatedAsyncioTestCase):
 
         with unittest.mock.patch(
             "ssh_docker.config_flow.validate_and_build_options",
-            new=AsyncMock(return_value=({}, "cannot_connect")),
+            new=AsyncMock(return_value=({}, "cannot_connect", None)),
         ):
             result = await flow.async_step_user(user_input)
 
         self.assertEqual(result["type"], "form")
         self.assertEqual(result["errors"]["base"], "cannot_connect")
+
+    async def test_shows_ssh_error_message(self):
+        flow = self._make_flow()
+        flow.hass.services.async_call = AsyncMock(
+            side_effect=ServiceValidationError("Invalid private key.", translation_key="invalid_key_file")
+        )
+        result = await flow.async_step_user({
+            CONF_NAME: "Container", CONF_SERVICE: "container", "host": "host",
+            "username": "user", "key_file": "/config/key",
+        })
+        self.assertEqual(result["errors"]["base"], "ssh_command_error")
+        self.assertEqual(result["description_placeholders"], {"error": "Invalid private key."})
+        self.assertEqual(result["data_schema"].schema["passphrase"].config["type"], "password")
+        submitted = result["data_schema"]({
+            CONF_NAME: "Container", CONF_SERVICE: "container", "host": "host",
+            "username": "user", "password": "new",
+        })
+        self.assertNotIn("key_file", submitted)
 
     async def test_aborts_when_already_configured(self):
         """Test that the flow aborts if the unique ID is already configured."""
@@ -178,7 +198,7 @@ class TestSshDockerConfigFlow(unittest.IsolatedAsyncioTestCase):
 
         with unittest.mock.patch(
             "ssh_docker.config_flow.validate_and_build_options",
-            new=AsyncMock(return_value=({"host": "192.168.1.100"}, None)),
+            new=AsyncMock(return_value=({"host": "192.168.1.100"}, None, None)),
         ), unittest.mock.patch(
             "ssh_docker.config_flow._check_service_exists",
             new=AsyncMock(return_value=None),

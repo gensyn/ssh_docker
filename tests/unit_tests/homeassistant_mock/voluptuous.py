@@ -1,6 +1,8 @@
 class _Marker:
     def __init__(self, key, *args, **kwargs):
         self._key = key
+        self.description = kwargs.get("description")
+        self.default = kwargs.get("default")
 
     def __hash__(self):
         return hash(self._key)
@@ -22,10 +24,15 @@ class Schema:
 
     def __init__(self, schema=None):
         """Initialize the schema."""
+        self.schema = schema
 
     def __call__(self, data):
-        """Validate data - pass through in mock."""
-        return data
+        """Apply schema defaults."""
+        result = dict(data)
+        for marker in self.schema:
+            if isinstance(marker, _Marker) and marker.default is not None:
+                result.setdefault(marker._key, marker.default)
+        return result
 
 
 def All(*args):

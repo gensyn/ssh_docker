@@ -12,6 +12,7 @@ from homeassistant import config_entries
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_USERNAME, CONF_PASSWORD, CONF_NAME, CONF_COMMAND, CONF_TIMEOUT
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from .const import (
     DOMAIN, CONF_SERVICE, CONF_PORT, CONF_KEY_FILE, CONF_PASSPHRASE, CONF_CHECK_KNOWN_HOSTS, CONF_KNOWN_HOSTS,
@@ -35,7 +36,9 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
         vol.Required(CONF_USERNAME): str,
         vol.Optional(CONF_PASSWORD): str,
         vol.Optional(CONF_KEY_FILE): str,
-        vol.Optional(CONF_PASSPHRASE, default=DEFAULT_PASSPHRASE): str,
+        vol.Optional(CONF_PASSPHRASE, default=DEFAULT_PASSPHRASE): TextSelector(
+            TextSelectorConfig(type=TextSelectorType.PASSWORD)
+        ),
         vol.Optional(CONF_CHECK_KNOWN_HOSTS, default=DEFAULT_CHECK_KNOWN_HOSTS): bool,
         vol.Optional(CONF_KNOWN_HOSTS): str,
         vol.Optional(CONF_DOCKER_COMMAND, default=DEFAULT_DOCKER_COMMAND): str,
@@ -145,12 +148,12 @@ def _build_user_schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, "")): str,
             vol.Optional(CONF_PORT, default=defaults.get(CONF_PORT, DEFAULT_PORT)): int,
             vol.Required(CONF_USERNAME, default=defaults.get(CONF_USERNAME, "")): str,
-            vol.Optional(CONF_PASSWORD, default=defaults.get(CONF_PASSWORD, "")): str,
-            vol.Optional(CONF_KEY_FILE, default=defaults.get(CONF_KEY_FILE, "")): str,
+            vol.Optional(CONF_PASSWORD, description={"suggested_value": defaults.get(CONF_PASSWORD, "")}): str,
+            vol.Optional(CONF_KEY_FILE, description={"suggested_value": defaults.get(CONF_KEY_FILE, "")}): str,
             vol.Optional(
                 CONF_PASSPHRASE,
-                default=defaults.get(CONF_PASSPHRASE, DEFAULT_PASSPHRASE),
-            ): str,
+                description={"suggested_value": defaults.get(CONF_PASSPHRASE, DEFAULT_PASSPHRASE)},
+            ): TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD)),
             vol.Optional(
                 CONF_CHECK_KNOWN_HOSTS,
                 default=defaults.get(CONF_CHECK_KNOWN_HOSTS, DEFAULT_CHECK_KNOWN_HOSTS),
@@ -187,6 +190,7 @@ class SshDockerConfigFlow(ConfigFlow, domain=DOMAIN):
             )
 
         errors: dict[str, str] = {}
+        placeholders = None
         discovery = getattr(self, "_discovery_info", {})
 
         if user_input is not None:
@@ -218,7 +222,7 @@ class SshDockerConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
                 self._abort_if_unique_id_configured()
 
-                options, error_key = await validate_and_build_options(self.hass, user_input)
+                options, error_key, placeholders = await validate_and_build_options(self.hass, user_input)
                 if error_key:
                     _LOGGER.debug(
                         "Config flow validation failed for service %s: %s", service, error_key
@@ -256,6 +260,7 @@ class SshDockerConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=schema,
             errors=errors,
+            description_placeholders=placeholders,
         )
 
     async def async_step_discovery(
